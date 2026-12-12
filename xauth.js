@@ -101,17 +101,19 @@
       login_at: data.login_at || Date.now()
     };
     var raw = JSON.stringify(u);
-    try {
-      localStorage.setItem('sb_session', raw);
-      localStorage.setItem('logged_in', '1');
-      if (u.exp) localStorage.setItem('login_expire', String(u.exp));
-      if (u.role === 'admin' || u.role === 'super_admin') {
-        localStorage.setItem('sb_admin', raw);
-        localStorage.setItem('is_admin', '1');
-      }
-      sessionStorage.setItem('logged_in', '1');
-      sessionStorage.setItem('sb_session', raw);
-    } catch (e) {}
+    // 双写：localStorage 与 sessionStorage 各自独立容错，避免受限 WebView 下一处写入失败导致身份丢失
+    try { localStorage.setItem('sb_session', raw); } catch (e) {}
+    try { localStorage.setItem('logged_in', '1'); } catch (e) {}
+    if (u.exp) { try { localStorage.setItem('login_expire', String(u.exp)); } catch (e) {} }
+    if (u.role === 'admin' || u.role === 'super_admin') {
+      try { localStorage.setItem('sb_admin', raw); } catch (e) {}
+      try { localStorage.setItem('is_admin', '1'); } catch (e) {}
+    }
+    try { sessionStorage.setItem('sb_session', raw); } catch (e) {}
+    try { sessionStorage.setItem('logged_in', '1'); } catch (e) {}
+    if (u.role === 'admin' || u.role === 'super_admin') {
+      try { sessionStorage.setItem('sb_admin', raw); } catch (e) {}
+    }
     return u;
   }
 
@@ -201,12 +203,11 @@
         if (last.event !== 'logout') return true;
         var logoutMs = last.created_at ? new Date(last.created_at).getTime() : 0;
         var loginMs = Number(u.login_at) || 0;
-        if (loginMs > 0 && logoutMs > 0 && logoutMs >= loginMs - 5000) {
-          clearAll();
-          try { global.location.replace(LOGIN_PAGE); } catch (e) { global.location.href = LOGIN_PAGE; }
-          return false;
-        }
-        return true;
+        // 本次登录时间缺失、或退出记录不晚于本次登录（含 5 秒缓冲），都视为有效会话，避免慢网/旧记录误踢
+        if (loginMs <= 0 || logoutMs <= 0 || logoutMs <= loginMs + 5000) return true;
+        clearAll();
+        try { global.location.replace(LOGIN_PAGE); } catch (e) { global.location.href = LOGIN_PAGE; }
+        return false;
       })
       .catch(function () { return true; });
   }
@@ -324,6 +325,14 @@
     var target = loginUrl || LOGIN_PAGE;
     try { global.location.replace(target); } catch (e) { global.location.href = target; }
     return false;
+  }
+
+  // 当前地址是否仍携带跨域身份参数（刚从登录页/其它站跳进来，守卫可据此宽容放行）
+  function hasAuthParam() {
+    try {
+      var q = new URLSearchParams(global.location.search || '');
+      return !!q.get('auth') || q.get('guest') === '1' || q.get('guest') === 'true';
+    } catch (e) { return false; }
   }
 
   /* ---------------- 跨站导航链接统一携带身份 ----------------
@@ -448,6 +457,7 @@
     go: go,
     goGuest: goGuest,
     requireLogin: requireLogin,
+    hasAuthParam: hasAuthParam,
     logout: logout,
     clear: clearAll,
     reportEvent: reportEvent,

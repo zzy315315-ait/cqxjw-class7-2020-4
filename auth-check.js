@@ -40,6 +40,12 @@ var AuthCheck = (function(){
 
   // 检查是否已登录
   function isLoggedIn(){
+    if(typeof XAUTH !== 'undefined' && XAUTH.isLoggedIn){
+      return XAUTH.isLoggedIn();
+    }
+    if(typeof XAUTH !== 'undefined' && XAUTH.hasAuthParam && XAUTH.hasAuthParam()){
+      return true;
+    }
     var hasSession = localStorage.getItem('sb_session') || localStorage.getItem('sb_admin') || sessionStorage.getItem('sb_session') || sessionStorage.getItem('sb_admin');
     var hasLoginFlag = sessionStorage.getItem('logged_in') || localStorage.getItem('logged_in');
     return !!(hasSession || hasLoginFlag);
@@ -157,8 +163,10 @@ var AuthCheck = (function(){
     }
 
     if(isProtectedPage() && !isLoggedIn()){
-      // 未登录，跳转到登录页
-      location.href = 'https://cqxjw-class7-2020.pages.dev/login.html';
+      // 延迟并二次确认：排除受限 WebView 下会话尚未落盘造成的误踢
+      setTimeout(function(){
+        if(!isLoggedIn()){ location.href = 'https://cqxjw-class7-2020.pages.dev/login.html'; }
+      }, 600);
     }
   }
 

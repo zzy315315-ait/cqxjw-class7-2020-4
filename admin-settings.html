@@ -258,6 +258,8 @@
 var SUPABASE_URL = "https://ekfntkpjqzmkibdimtru.supabase.co";
 var ANON_KEY = "sb_publishable_Z3wpxD9ZRbXm9-gPPQOGZg_KKhr_yIs";
 var ADMIN_UIDS = ["919f3af0-801d-4d7b-87b4-03bedc9d2896", "6522e17f-14ea-4f1f-b20d-10457d598fef"];
+var ADMIN_EXTRA = ["5964bb63-a902-4215-b9d6-05f0555b1c1c", "5c2a58fa-f594-4a9c-a2d7-e2dcc3d04fec", "f915625c-7fb5-48b8-809e-7c12ab2b7c49"];
+function _isAdmin(adm){ return !!adm && !!adm.uid && (ADMIN_UIDS.indexOf(adm.uid) >= 0 || ADMIN_EXTRA.indexOf(adm.uid) >= 0 || ["admin","super_admin","verify_admin"].indexOf(String(adm.role || "").toLowerCase()) >= 0); }
 var adminToken = null;
 
 // 管理员验证账户邮箱（Base64编码，密码不写死，由用户输入）
@@ -410,7 +412,7 @@ window.addEventListener('DOMContentLoaded', function(){
     if(!adm){
       adm = JSON.parse(localStorage.getItem('sb_admin') || sessionStorage.getItem('sb_admin') || 'null');
     }
-    var isAdmin = !!(adm && adm.uid && (ADMIN_UIDS.indexOf(adm.uid) >= 0 || adm.role === 'admin' || adm.role === 'super_admin'));
+    var isAdmin = _isAdmin(adm);
     if(adm && adm.token && isAdmin){
       adminToken = adm.token;
     }else{

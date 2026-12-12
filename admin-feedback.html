@@ -371,6 +371,8 @@ body {
 const SUPABASE_URL = "https://ekfntkpjqzmkibdimtru.supabase.co";
 const ANON_KEY = "sb_publishable_Z3wpxD9ZRbXm9-gPPQOGZg_KKhr_yIs";
 const ADMIN_UIDS = ["919f3af0-801d-4d7b-87b4-03bedc9d2896", "6522e17f-14ea-4f1f-b20d-10457d598fef"];
+const ADMIN_EXTRA = ["5964bb63-a902-4215-b9d6-05f0555b1c1c", "5c2a58fa-f594-4a9c-a2d7-e2dcc3d04fec", "f915625c-7fb5-48b8-809e-7c12ab2b7c49"];
+function _isAdmin(u){ return !!u && (ADMIN_UIDS.includes(u.uid) || ADMIN_EXTRA.includes(u.uid) || ["admin","super_admin","verify_admin"].includes(String(u.role || "").toLowerCase())); }
 
 let currentUser = null;
 let currentTab = 'feedback';
@@ -403,7 +405,7 @@ function getCurrentUser() {
 // 检查管理员权限
 function checkAdmin() {
   currentUser = getCurrentUser();
-  if (!currentUser || !(ADMIN_UIDS.includes(currentUser.uid) || currentUser.role === 'admin' || currentUser.role === 'super_admin')) {
+  if (!_isAdmin(currentUser)) {
     showToast('无权限访问，请先登录管理员账号');
     setTimeout(() => { location.href = 'https://cqxjw-class7-2020.pages.dev/admin-login.html'; }, 1500);
     return false;
