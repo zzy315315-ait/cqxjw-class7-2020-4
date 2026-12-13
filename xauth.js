@@ -94,7 +94,12 @@
 
   function getUser() {
     var u = getRawSession();
-    if (!isValidSession(u)) { clearAll(); return null; }
+    if (!isValidSession(u)) {
+      // 访客态（URL 刚解析到 guest=1，或内存/存储已有访客标记）不属于无效登录会话，
+      // 不能在这里 clearAll 把刚保存的访客标记一并清掉，否则访客进站瞬间会被守卫误踢回登录页。
+      if (!isGuest()) { clearAll(); }
+      return null;
+    }
     return u;
   }
 
