@@ -68,13 +68,22 @@
     } catch (e) { return null; }
   }
 
-  /* ---------------- 本地登录态读写 ---------------- */
+  /* ---------------- 本地登录态读写 ----------------
+     受限 WebView（如 MIUI 浏览器隐私/受限模式）下 localStorage/sessionStorage 可能整体不可写，
+     写入被 try/catch 静默吞掉后，后续守卫会读不到身份而误踢回登录页。
+     这里额外维护一份内存会话兜底：只要 URL 身份参数在本页生命周期内被解析成功，
+     即使存储完全不可写，本页内守卫仍认作已登录（刷新/重开标签才会丢失，符合受限环境现实）。 */
+  var _memUser = null;
+  var _memGuest = false;
+
   function getRawSession() {
     try {
       var s = localStorage.getItem('sb_session') || sessionStorage.getItem('sb_session') ||
               localStorage.getItem('sb_admin') || sessionStorage.getItem('sb_admin');
-      return s ? JSON.parse(s) : null;
-    } catch (e) { return null; }
+      if (s) return JSON.parse(s);
+    } catch (e) {}
+    // 存储不可读或未命中时回退到内存会话
+    return _memUser;
   }
 
   function isValidSession(u) {
@@ -114,6 +123,8 @@
     if (u.role === 'admin' || u.role === 'super_admin') {
       try { sessionStorage.setItem('sb_admin', raw); } catch (e) {}
     }
+    // 内存兜底：存储不可写时本页守卫仍能读到
+    _memUser = u;
     return u;
   }
 
@@ -123,14 +134,17 @@
       sessionStorage.setItem('visitor_verified', '1');
       localStorage.setItem('mode', 'visitor');
     } catch (e) {}
+    // 内存兜底：存储不可写时本页访客守卫仍能识别
+    _memGuest = true;
   }
 
   function isGuest() {
     try {
-      return sessionStorage.getItem('mode') === 'visitor' ||
-             sessionStorage.getItem('visitor_verified') === '1' ||
-             localStorage.getItem('mode') === 'visitor';
-    } catch (e) { return false; }
+      if (sessionStorage.getItem('mode') === 'visitor' ||
+          sessionStorage.getItem('visitor_verified') === '1' ||
+          localStorage.getItem('mode') === 'visitor') return true;
+    } catch (e) {}
+    return _memGuest;
   }
 
   function isLoggedIn() {
@@ -138,6 +152,8 @@
   }
 
   function clearAll() {
+    _memUser = null;
+    _memGuest = false;
     var fixed = ['sb_session', 'sb_admin', 'sb_user', 'logged_in', 'login_expire', 'is_admin',
       'mode', 'visitor_verified', 'visitor_from_login', 'keep_login'];
     function purge(store) {
@@ -335,6 +351,11 @@
     } catch (e) { return false; }
   }
 
+  // 本页内存中是否保留了有效会话/访客身份（受限 WebView 存储不可写时的兜底依据）
+  function hasMemorySession() {
+    return !!isValidSession(_memUser) || _memGuest;
+  }
+
   /* ---------------- 跨站导航链接统一携带身份 ----------------
    * 四个站点页面里的导航链接大量是裸写的 https://cqxjw-class7-2020-x.pages.dev/xxx，
    * 直接点过去目标域拿不到登录态（会显示"未登录"或弹回登录页）。
@@ -458,6 +479,7 @@
     goGuest: goGuest,
     requireLogin: requireLogin,
     hasAuthParam: hasAuthParam,
+    hasMemorySession: hasMemorySession,
     logout: logout,
     clear: clearAll,
     reportEvent: reportEvent,
