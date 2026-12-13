@@ -605,7 +605,12 @@ function toggleFullscreen() {
 
 // 下载PPT
 function downloadPPT() {
-  window.open('our-six-years.pptx', '_blank');
+  var link = document.createElement('a');
+  link.href = 'our-six-years.pptx';
+  link.download = '2020级7班-我们的六年.pptx';
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
 }
 
 // 跨仓库跳转：必须带身份（登录用户带 auth，访客带 guest=1），否则目标站会当成未登录

@@ -242,7 +242,7 @@ body {
     </button>
     <button class="action-btn secondary" onclick="openInNewTab()">
       <span>🔗</span>
-      <span>新窗口打开</span>
+      <span>打开 PPT</span>
     </button>
     <button class="action-btn secondary" onclick="goBack()">
       <span>←</span>
@@ -327,7 +327,7 @@ function loadPPT(){ /* 静态幻灯片展示，不走外部在线预览，避免
           '<div style="font-size:18px;color:#e8efff;margin-bottom:12px">PPT在线预览加载失败</div>' +
           '<div style="font-size:13px;color:#7a8ab5;margin-bottom:24px;line-height:1.8">可能是网络问题或在线预览服务不可用<br>您可以点击下方按钮下载PPT后本地查看</div>' +
           '<button onclick="downloadPPT()" style="padding:12px 28px;background:linear-gradient(135deg,#4a90ff,#6b5bff);border:none;border-radius:12px;color:#fff;font-size:14px;font-weight:700;cursor:pointer;margin-right:12px">📥 下载PPT</button>' +
-          '<button onclick="openPPTNewTab()" style="padding:12px 28px;background:rgba(255,255,255,0.1);border:1px solid rgba(255,255,255,0.2);border-radius:12px;color:#c8d4f0;font-size:14px;font-weight:600;cursor:pointer">🔗 新窗口打开</button>' +
+          '<button onclick="openPPTNewTab()" style="padding:12px 28px;background:rgba(255,255,255,0.1);border:1px solid rgba(255,255,255,0.2);border-radius:12px;color:#c8d4f0;font-size:14px;font-weight:600;cursor:pointer">🔗 打开 PPT</button>' +
           '</div>';
       }
     }
@@ -353,7 +353,7 @@ function loadPPT(){ /* 静态幻灯片展示，不走外部在线预览，避免
 
 // 新窗口打开PPT
 function openPPTNewTab(){
-  window.open('our-six-years.pptx', '_blank');
+  location.href = 'our-six-years.pptx';
 }
 
 // 全屏播放
@@ -393,7 +393,7 @@ function downloadPPT(){
 
 // 新窗口打开
 function openInNewTab(){
-  window.open('our-six-years.pptx', '_blank');
+  location.href = 'our-six-years.pptx';
 }
 
 // 提示函数
