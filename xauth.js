@@ -92,6 +92,18 @@
     return true;
   }
 
+  // 管理身份白名单（与 config.js 保持一致；内置一份，避免 CONFIG 尚未加载时漏判）
+  var SUPER_UIDS = ["919f3af0-801d-4d7b-87b4-03bedc9d2896", "6522e17f-14ea-4f1f-b20d-10457d598fef", "f915625c-7fb5-48b8-809e-7c12ab2b7c49"];
+  var LIMITED_UIDS = ["5964bb63-a902-4215-b9d6-05f0555b1c1c", "5c2a58fa-f594-4a9c-a2d7-e2dcc3d04fec"];
+  function _uidL(u) { return String(u && u.uid || '').toLowerCase(); }
+  function isManagerUser(u) {
+    if (!u || !u.uid) return false;
+    var r = String(u && u.role || '').toLowerCase();
+    if (['admin', 'super_admin'].indexOf(r) >= 0) return true;
+    var all = SUPER_UIDS.concat(LIMITED_UIDS).map(function (x) { return x.toLowerCase(); });
+    return all.indexOf(_uidL(u)) >= 0;
+  }
+
   function getUser() {
     var u = getRawSession();
     if (!isValidSession(u)) {
@@ -115,17 +127,18 @@
       login_at: data.login_at || Date.now()
     };
     var raw = JSON.stringify(u);
+    var isMgr = isManagerUser(u);
     // 双写：localStorage 与 sessionStorage 各自独立容错，避免受限 WebView 下一处写入失败导致身份丢失
     try { localStorage.setItem('sb_session', raw); } catch (e) {}
     try { localStorage.setItem('logged_in', '1'); } catch (e) {}
     if (u.exp) { try { localStorage.setItem('login_expire', String(u.exp)); } catch (e) {} }
-    if (u.role === 'admin' || u.role === 'super_admin') {
+    if (isMgr) {
       try { localStorage.setItem('sb_admin', raw); } catch (e) {}
       try { localStorage.setItem('is_admin', '1'); } catch (e) {}
     }
     try { sessionStorage.setItem('sb_session', raw); } catch (e) {}
     try { sessionStorage.setItem('logged_in', '1'); } catch (e) {}
-    if (u.role === 'admin' || u.role === 'super_admin') {
+    if (isMgr) {
       try { sessionStorage.setItem('sb_admin', raw); } catch (e) {}
     }
     // 内存兜底：存储不可写时本页守卫仍能读到
@@ -475,6 +488,7 @@
     decrypt: decrypt,
     getUser: getUser,
     isLoggedIn: isLoggedIn,
+    isManager: isManagerUser,
     isGuest: isGuest,
     saveUser: saveUser,
     saveGuest: saveGuest,

@@ -370,9 +370,15 @@ body {
 <script>
 const SUPABASE_URL = "https://ekfntkpjqzmkibdimtru.supabase.co";
 const ANON_KEY = "sb_publishable_Z3wpxD9ZRbXm9-gPPQOGZg_KKhr_yIs";
-const ADMIN_UIDS = ["919f3af0-801d-4d7b-87b4-03bedc9d2896", "6522e17f-14ea-4f1f-b20d-10457d598fef"];
-const ADMIN_EXTRA = ["5964bb63-a902-4215-b9d6-05f0555b1c1c", "5c2a58fa-f594-4a9c-a2d7-e2dcc3d04fec", "f915625c-7fb5-48b8-809e-7c12ab2b7c49"];
-function _isAdmin(u){ return !!u && (ADMIN_UIDS.includes(u.uid) || ADMIN_EXTRA.includes(u.uid) || ["admin","super_admin","verify_admin"].includes(String(u.role || "").toLowerCase())); }
+function _isAdmin(u){
+  if(!u || !u.uid) return false;
+  if(typeof XAUTH !== 'undefined' && typeof XAUTH.isManager === 'function') return XAUTH.isManager(u);
+  var S = ["919f3af0-801d-4d7b-87b4-03bedc9d2896", "6522e17f-14ea-4f1f-b20d-10457d598fef", "f915625c-7fb5-48b8-809e-7c12ab2b7c49"];
+  var L = ["5964bb63-a902-4215-b9d6-05f0555b1c1c", "5c2a58fa-f594-4a9c-a2d7-e2dcc3d04fec"];
+  var rid = String(u.uid).toLowerCase();
+  return ['admin','super_admin'].indexOf(String(u.role||'').toLowerCase()) >= 0 ||
+    S.concat(L).map(function(x){return x.toLowerCase();}).indexOf(rid) >= 0;
+}
 
 let currentUser = null;
 let currentTab = 'feedback';
@@ -396,7 +402,8 @@ function getCurrentUser() {
     if (window.XAUTH && XAUTH.getUser()) {
       return XAUTH.getUser();
     }
-    const session = JSON.parse(localStorage.getItem('sb_admin') || sessionStorage.getItem('sb_admin') || 'null');
+    const session = JSON.parse(localStorage.getItem('sb_admin') || sessionStorage.getItem('sb_admin') || 'null')
+      || JSON.parse(localStorage.getItem('sb_session') || sessionStorage.getItem('sb_session') || 'null');
     if (session) return session;
   } catch(e) {}
   return null;
@@ -425,7 +432,7 @@ function apiRequest(method, table, data, filters) {
     const xhr = new XMLHttpRequest();
     xhr.open(method, url, true);
     xhr.setRequestHeader('apikey', ANON_KEY);
-    xhr.setRequestHeader('Authorization', 'Bearer ' + ANON_KEY);
+    xhr.setRequestHeader('Authorization', 'Bearer ' + (currentUser && currentUser.token ? currentUser.token : ANON_KEY));
     xhr.setRequestHeader('Content-Type', 'application/json');
     xhr.setRequestHeader('Prefer', 'return=representation');
     xhr.onload = function() {
@@ -591,7 +598,7 @@ async function sendChatMessage() {
   
   try {
     // 添加到对话表
-    await apiRequest('POST', 'conversations', {
+    const convRows = await apiRequest('POST', 'conversations', {
       ticket_id: currentFeedback.id,
       user_id: currentFeedback.user_id,
       user_name: currentFeedback.name,
@@ -600,19 +607,28 @@ async function sendChatMessage() {
       sender: 'admin',
       is_read: false
     });
-    
+    if (!Array.isArray(convRows) || convRows.length === 0) {
+      showToast('消息未发出：当前身份没有对话写入权限');
+      return;
+    }
+
     // 更新反馈表的回复
-    await apiRequest('PATCH', 'support_tickets', {
+    const replyRows = await apiRequest('PATCH', 'support_tickets', {
       admin_reply: message,
       replied_at: new Date().toISOString(),
       status: 'resolved'
     }, { id: 'eq.' + currentFeedback.id });
 
+    if (!Array.isArray(replyRows) || replyRows.length === 0) {
+      showToast('回复未保存：当前身份没有处理权限');
+      return;
+    }
+
     // 给用户发一条站内消息通知
     if(currentFeedback.user_id){
       fetch(`${SUPABASE_URL}/rest/v1/user_messages`, {
         method: 'POST',
-        headers: {'apikey': ANON_KEY, 'Authorization': 'Bearer ' + ANON_KEY, 'Content-Type': 'application/json', 'Prefer': 'return=minimal'},
+        headers: {'apikey': ANON_KEY, 'Authorization': 'Bearer ' + (currentUser && currentUser.token ? currentUser.token : ANON_KEY), 'Content-Type': 'application/json', 'Prefer': 'return=minimal'},
         body: JSON.stringify({user_id: currentFeedback.user_id, title: '管理员回复了你的反馈', content: message, msg_type: 'admin', ticket_id: currentFeedback.id, sender_name: '管理员', is_read: false})
       }).catch(function(){});
     }
@@ -637,12 +653,16 @@ async function sendChatMessage() {
 async function deleteFeedback() {
   if (!currentFeedback) return;
   if (!confirm('确认删除这条反馈吗？')) return;
-  
+
   try {
-    await apiRequest('DELETE', 'support_tickets', null, { id: 'eq.' + currentFeedback.id });
-    showToast('删除成功');
-    document.querySelector('.modal-overlay').remove();
-    loadFeedback();
+    const rows = await apiRequest('DELETE', 'support_tickets', null, { id: 'eq.' + currentFeedback.id });
+    if (Array.isArray(rows) && rows.length > 0) {
+      showToast('删除成功');
+      document.querySelector('.modal-overlay').remove();
+      loadFeedback();
+    } else {
+      showToast('没有权限删除这条反馈（仅超管或本人可删）');
+    }
   } catch(e) {
     showToast('删除失败: ' + e.message);
   }

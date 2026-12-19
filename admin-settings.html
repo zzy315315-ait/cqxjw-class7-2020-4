@@ -74,7 +74,7 @@
   .loading{text-align:center;padding:30px;color:#7a8ab5;font-size:13px}
   
   /* 二次验证遮罩层 */
-  .verify-mask{position:fixed;inset:0;background:rgba(5,8,16,0.92);backdrop-filter:blur(12px);z-index:1000;display:flex;align-items:center;justify-content:center;padding:20px}
+  .verify-mask{position:fixed;inset:0;background:rgba(5,8,16,0.92);backdrop-filter:blur(12px);z-index:1000;display:none;align-items:center;justify-content:center;padding:20px}
   .verify-card{background:rgba(20,24,44,0.95);backdrop-filter:blur(24px);border:1px solid rgba(255,215,0,0.2);border-radius:20px;padding:40px 32px;width:100%;max-width:400px;box-shadow:0 20px 60px rgba(0,0,0,0.5),0 0 40px rgba(255,215,0,0.1);text-align:center;animation:verifyIn .4s ease}
   @keyframes verifyIn{from{opacity:0;transform:translateY(20px) scale(.95)}to{opacity:1;transform:translateY(0) scale(1)}}
   .verify-icon{font-size:48px;margin-bottom:16px;animation:iconPulse 2s ease-in-out infinite}
@@ -121,31 +121,6 @@
 </head>
 <body>
 <div class="bg-fixed"></div><div class="bg-overlay"></div>
-
-<!-- 二次验证遮罩层 -->
-<div class="verify-mask" id="verifyMask">
-  <div class="verify-card">
-    <!-- 第一步：长按人机验证 -->
-    <div class="verify-step" id="step1">
-      <div class="verify-icon">🤖</div>
-      <div class="verify-title">人机验证</div>
-      <div class="verify-desc">请长按下方按钮完成人机验证</div>
-      <button class="long-press-btn" id="longPressBtn">
-        <span class="btn-text">长按验证</span>
-        <div class="progress-ring"><div class="progress-fill" id="progressFill"></div></div>
-      </button>
-    </div>
-    <!-- 第二步：管理员验证账户验证 -->
-    <div class="verify-step" id="step2" style="display:none">
-      <div class="verify-icon">🔐</div>
-      <div class="verify-title">管理员验证</div>
-      <div class="verify-desc">请输入管理员验证密码</div>
-      <input type="password" class="verify-input" id="verifyPwd" placeholder="输入验证密码" autocomplete="off">
-      <button class="verify-submit" onclick="submitVerify()">验证并进入</button>
-      <div class="verify-tip">验证账户：verify_admin_11884890@qq.com</div>
-    </div>
-  </div>
-</div>
 
 <nav class="navbar">
   <div class="nav-brand" onclick="XAUTH.go('https://cqxjw-class7-2020-2.pages.dev/admin-main.html')">
@@ -257,148 +232,16 @@
 <script>
 var SUPABASE_URL = "https://ekfntkpjqzmkibdimtru.supabase.co";
 var ANON_KEY = "sb_publishable_Z3wpxD9ZRbXm9-gPPQOGZg_KKhr_yIs";
-var ADMIN_UIDS = ["919f3af0-801d-4d7b-87b4-03bedc9d2896", "6522e17f-14ea-4f1f-b20d-10457d598fef"];
-var ADMIN_EXTRA = ["5964bb63-a902-4215-b9d6-05f0555b1c1c", "5c2a58fa-f594-4a9c-a2d7-e2dcc3d04fec", "f915625c-7fb5-48b8-809e-7c12ab2b7c49"];
-function _isAdmin(adm){ return !!adm && !!adm.uid && (ADMIN_UIDS.indexOf(adm.uid) >= 0 || ADMIN_EXTRA.indexOf(adm.uid) >= 0 || ["admin","super_admin","verify_admin"].indexOf(String(adm.role || "").toLowerCase()) >= 0); }
+function _isAdmin(adm){
+  if(!adm || !adm.uid) return false;
+  if(typeof XAUTH !== 'undefined' && typeof XAUTH.isManager === 'function') return XAUTH.isManager(adm);
+  var S = ["919f3af0-801d-4d7b-87b4-03bedc9d2896", "6522e17f-14ea-4f1f-b20d-10457d598fef", "f915625c-7fb5-48b8-809e-7c12ab2b7c49"];
+  var L = ["5964bb63-a902-4215-b9d6-05f0555b1c1c", "5c2a58fa-f594-4a9c-a2d7-e2dcc3d04fec"];
+  var rid = String(adm.uid).toLowerCase();
+  return ['admin','super_admin'].indexOf(String(adm.role||'').toLowerCase()) >= 0 ||
+    S.concat(L).map(function(x){return x.toLowerCase();}).indexOf(rid) >= 0;
+}
 var adminToken = null;
-
-// 管理员验证账户邮箱（Base64编码，密码不写死，由用户输入）
-var _VERIFY_EMAIL_B64 = "dmVyaWZ5X2FkbWluXzExODg0ODkwQHFxLmNvbQ==";
-
-// 危险操作密码验证（用管理员验证账户的邮箱+密码去Supabase验证）
-function verifyDangerAction(callback, actionName) {
-  var pwd = prompt("【" + (actionName || "危险操作") + "】请输入管理员验证密码：");
-  if (!pwd) return;
-  
-  var email = atob(_VERIFY_EMAIL_B64);
-  var xhr = new XMLHttpRequest();
-  xhr.open("POST", SUPABASE_URL + "/auth/v1/token?grant_type=password", true);
-  xhr.setRequestHeader("apikey", ANON_KEY);
-  xhr.setRequestHeader("Content-Type", "application/json");
-  xhr.onload = function() {
-    if (xhr.status >= 200 && xhr.status < 300) {
-      callback();
-    } else {
-      alert("验证失败：密码错误，请重试");
-    }
-  };
-  xhr.onerror = function() {
-    alert("验证失败：网络错误");
-  };
-  xhr.send(JSON.stringify({email: email, password: pwd}));
-}
-
-// ===== 二次验证流程 =====
-var verifyStep = 1;
-var longPressTimer = null;
-var longPressProgress = 0;
-var isVerified = false;
-
-// 初始化二次验证
-function initVerify(){
-  // 检查是否已经验证过（sessionStorage，避免每次刷新都验证）
-  if(sessionStorage.getItem('admin_settings_verified') === '1'){
-    isVerified = true;
-    document.getElementById('verifyMask').style.display = 'none';
-    return;
-  }
-  
-  // 显示二次验证遮罩层
-  document.getElementById('verifyMask').style.display = 'flex';
-  verifyStep = 1;
-  document.getElementById('step1').style.display = 'block';
-  document.getElementById('step2').style.display = 'none';
-  
-  // 绑定长按事件
-  var btn = document.getElementById('longPressBtn');
-  var progressFill = document.getElementById('progressFill');
-  var isPressing = false;
-  
-  function startPress(e){
-    // 不阻止默认行为，避免按钮无法点击
-    isPressing = true;
-    longPressProgress = 0;
-    btn.classList.add('pressing');
-    progressFill.style.width = '0%';
-    
-    // 清除之前的定时器
-    if(longPressTimer) clearInterval(longPressTimer);
-    
-    longPressTimer = setInterval(function(){
-      if(!isPressing){
-        clearInterval(longPressTimer);
-        return;
-      }
-      longPressProgress += 2; // 每50ms增加2%，总共2.5秒
-      progressFill.style.width = longPressProgress + '%';
-      if(longPressProgress >= 100){
-        clearInterval(longPressTimer);
-        isPressing = false;
-        btn.classList.remove('pressing');
-        // 验证通过，进入第二步
-        setTimeout(function(){
-          verifyStep = 2;
-          document.getElementById('step1').style.display = 'none';
-          document.getElementById('step2').style.display = 'block';
-          setTimeout(function(){ document.getElementById('verifyPwd').focus(); }, 100);
-        }, 300);
-      }
-    }, 50);
-  }
-  
-  function endPress(e){
-    isPressing = false;
-    if(longPressTimer) clearInterval(longPressTimer);
-    if(longPressProgress < 100){
-      longPressProgress = 0;
-      progressFill.style.width = '0%';
-      btn.classList.remove('pressing');
-    }
-  }
-  
-  // 电脑端事件
-  btn.addEventListener('mousedown', startPress);
-  btn.addEventListener('mouseup', endPress);
-  btn.addEventListener('mouseleave', endPress);
-  // 手机端事件
-  btn.addEventListener('touchstart', function(e){ e.preventDefault(); startPress(e); }, {passive:false});
-  btn.addEventListener('touchend', function(e){ e.preventDefault(); endPress(e); }, {passive:false});
-  btn.addEventListener('touchcancel', endPress);
-}
-
-// 提交管理员验证
-function submitVerify(){
-  var pwd = document.getElementById('verifyPwd').value.trim();
-  if(!pwd){
-    showToast('请输入验证密码', 'error');
-    return;
-  }
-  
-  var email = atob(_VERIFY_EMAIL_B64);
-  var xhr = new XMLHttpRequest();
-  xhr.open("POST", SUPABASE_URL + "/auth/v1/token?grant_type=password", true);
-  xhr.setRequestHeader("apikey", ANON_KEY);
-  xhr.setRequestHeader("Content-Type", "application/json");
-  xhr.onload = function() {
-    if (xhr.status >= 200 && xhr.status < 300) {
-      // 验证通过
-      isVerified = true;
-      sessionStorage.setItem('admin_settings_verified', '1');
-      document.getElementById('verifyMask').style.display = 'none';
-      showToast('验证成功，欢迎进入管理员设置', 'success');
-      // 验证通过后加载数据
-      loadUsers();
-    } else {
-      showToast('验证失败：密码错误，请重试', 'error');
-      document.getElementById('verifyPwd').value = '';
-      document.getElementById('verifyPwd').focus();
-    }
-  };
-  xhr.onerror = function() {
-    showToast('验证失败：网络错误', 'error');
-  };
-  xhr.send(JSON.stringify({email: email, password: pwd}));
-}
 
 // 管理员操作中心已移至本地Python脚本
 function goAdminOps(){
@@ -406,32 +249,23 @@ function goAdminOps(){
 }
 
 window.addEventListener('DOMContentLoaded', function(){
-  // 管理员身份验证：跨域进入时 ?auth= 已由 xauth.js 落盘，优先用 XAUTH
-  try{
-    var adm = (window.XAUTH && XAUTH.getUser()) ? XAUTH.getUser() : null;
-    if(!adm){
-      adm = JSON.parse(localStorage.getItem('sb_admin') || sessionStorage.getItem('sb_admin') || 'null');
-    }
-    var isAdmin = _isAdmin(adm);
-    if(adm && adm.token && isAdmin){
-      adminToken = adm.token;
-    }else{
-      showToast('请先以管理员身份登录', 'error');
-      setTimeout(function(){ location.href = 'https://cqxjw-class7-2020.pages.dev/admin-login.html'; }, 1500);
-      return;
-    }
-  }catch(e){
-    location.href = 'https://cqxjw-class7-2020.pages.dev/admin-login.html';
+  // 管理员身份判断：跨域进入时 ?auth= 已由 xauth.js 落盘，优先用 XAUTH
+  var adm = (window.XAUTH && XAUTH.getUser) ? XAUTH.getUser() : null;
+  if(!adm){
+    try{
+      adm = JSON.parse(localStorage.getItem('sb_session')||sessionStorage.getItem('sb_session')||'null')
+         || JSON.parse(localStorage.getItem('sb_admin')||sessionStorage.getItem('sb_admin')||'null');
+    }catch(e){ adm = null; }
+  }
+  var okAdmin = (window.XAUTH && typeof XAUTH.isManager === 'function') ? XAUTH.isManager(adm) : false;
+  if(!okAdmin){
+    showToast('请先以管理员身份登录', 'error');
+    setTimeout(function(){ location.href = 'https://cqxjw-class7-2020.pages.dev/admin-login.html'; }, 1500);
     return;
   }
-  
-  // 初始化二次验证
-  initVerify();
-  
-  // 如果已经验证过，直接加载数据
-  if(isVerified){
-    loadUsers();
-  }
+  adminToken = adm.token || null;
+  // 站内白名单已完成身份校验，不再弹长按人机验证 / 验证账户密码
+  loadUsers();
 });
 
 function switchTab(tab){
@@ -454,9 +288,9 @@ function apiGet(path){
 function apiPatch(path, data){
   return fetch(SUPABASE_URL + path, {
     method: 'PATCH',
-    headers: {'apikey': ANON_KEY, 'Authorization': 'Bearer ' + adminToken, 'Content-Type': 'application/json'},
+    headers: {'apikey': ANON_KEY, 'Authorization': 'Bearer ' + adminToken, 'Content-Type': 'application/json', 'Prefer': 'return=representation'},
     body: JSON.stringify(data)
-  });
+  }).then(function(r){ return r.json(); });
 }
 
 function apiDelete(path){
@@ -478,7 +312,11 @@ function loadUsers(){
     data.forEach(function(u, i){
       var role = 'student';
       if(u.name === '邓老师') role = 'teacher';
-      if(u.user_id === ADMIN_UID) role = 'admin';
+      var _super = ["919f3af0-801d-4d7b-87b4-03bedc9d2896","6522e17f-14ea-4f1f-b20d-10457d598fef","f915625c-7fb5-48b8-809e-7c12ab2b7c49"].map(function(x){return x.toLowerCase();});
+      var _limited = ["5964bb63-a902-4215-b9d6-05f0555b1c1c","5c2a58fa-f594-4a9c-a2d7-e2dcc3d04fec"].map(function(x){return x.toLowerCase();});
+      var _rid = String(u.user_id||'').toLowerCase();
+      if(_super.indexOf(_rid) >= 0) role = 'admin';
+      else if(_limited.indexOf(_rid) >= 0) role = 'unrestricted';
       if(role === 'student') students++;
       if(role === 'teacher') teachers++;
       if(role === 'admin') admins++;
@@ -527,16 +365,16 @@ function loadMessages(){
 }
 
 function deleteMessage(id){
-  verifyDangerAction(function(){
-    apiDelete('/rest/v1/messages?id=eq.' + id).then(function(r){
-      if(r.ok){
+  apiDelete('/rest/v1/messages?id=eq.' + id).then(function(r){
+    return r.json().then(function(rows){
+      if(Array.isArray(rows) && rows.length > 0){
         showToast('留言已删除', 'success');
         loadMessages();
       }else{
-        showToast('删除失败', 'error');
+        showToast('没有权限删除这条留言（仅超管可删）', 'error');
       }
     });
-  }, "删除留言");
+  }).catch(function(){ showToast('删除失败', 'error'); });
 }
 
 // ===== 内容管理 - 反馈 =====
@@ -571,9 +409,9 @@ function loadTickets(){
 }
 
 function processTicket(id){
-  apiPatch('/rest/v1/support_tickets?id=eq.' + id, {status:'processed', processed_at:new Date().toISOString()}).then(function(r){
-    if(r.ok){ showToast('已标记为已处理', 'success'); loadTickets(); }
-    else showToast('操作失败', 'error');
+  apiPatch('/rest/v1/support_tickets?id=eq.' + id, {status:'processed', processed_at:new Date().toISOString()}).then(function(rows){
+    if(Array.isArray(rows) && rows.length > 0){ showToast('已标记为已处理', 'success'); loadTickets(); }
+    else showToast('没有权限处理这条反馈', 'error');
   });
 }
 
@@ -605,9 +443,9 @@ function loadResets(){
 }
 
 function processReset(id){
-  apiPatch('/rest/v1/password_resets?id=eq.' + id, {status:'processed', processed_at:new Date().toISOString()}).then(function(r){
-    if(r.ok){ showToast('已标记为已处理，请用Python脚本重置密码', 'success'); loadResets(); }
-    else showToast('操作失败', 'error');
+  apiPatch('/rest/v1/password_resets?id=eq.' + id, {status:'processed', processed_at:new Date().toISOString()}).then(function(rows){
+    if(Array.isArray(rows) && rows.length > 0){ showToast('已标记为已处理，请用Python脚本重置密码', 'success'); loadResets(); }
+    else showToast('没有权限处理这条申请', 'error');
   });
 }
 

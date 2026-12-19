@@ -46,15 +46,22 @@
     // 如果是管理员页面，检查是否是管理员
     if(isAdminPage && loggedIn && hasSession){
       try{
-        var adm = JSON.parse(localStorage.getItem('sb_admin') || sessionStorage.getItem('sb_admin') || 'null');
-        var ADMIN_UIDS = ["919f3af0-801d-4d7b-87b4-03bedc9d2896", "6522e17f-14ea-4f1f-b20d-10457d598fef"];
-        var ADMIN_EXTRA = ["5964bb63-a902-4215-b9d6-05f0555b1c1c", "5c2a58fa-f594-4a9c-a2d7-e2dcc3d04fec", "f915625c-7fb5-48b8-809e-7c12ab2b7c49"];
-        var DEV_SIDS = ["3", "7", "12", "19"];
-        var okAdmin = adm && adm.uid && (
-          ADMIN_UIDS.indexOf(adm.uid) >= 0 || ADMIN_EXTRA.indexOf(adm.uid) >= 0 ||
-          String(adm.role || "").toLowerCase() === "admin" ||
-          (adm.student_id && DEV_SIDS.indexOf(String(adm.student_id)) >= 0)
-        );
+        var adm = xuser;
+        if(!adm){
+          adm = JSON.parse(localStorage.getItem('sb_admin') || sessionStorage.getItem('sb_admin') || 'null')
+             || JSON.parse(localStorage.getItem('sb_session') || sessionStorage.getItem('sb_session') || 'null');
+        }
+        var okAdmin = false;
+        if(typeof XAUTH !== 'undefined' && typeof XAUTH.isManager === 'function'){
+          okAdmin = XAUTH.isManager(adm);
+        }else{
+          var SUPER = ["919f3af0-801d-4d7b-87b4-03bedc9d2896", "6522e17f-14ea-4f1f-b20d-10457d598fef", "f915625c-7fb5-48b8-809e-7c12ab2b7c49"];
+          var LIMITED = ["5964bb63-a902-4215-b9d6-05f0555b1c1c", "5c2a58fa-f594-4a9c-a2d7-e2dcc3d04fec"];
+          var rid = String(adm && adm.uid || '').toLowerCase();
+          var r = String(adm && adm.role || '').toLowerCase();
+          okAdmin = ['admin','super_admin'].indexOf(r) >= 0 ||
+            SUPER.concat(LIMITED).map(function(x){return x.toLowerCase();}).indexOf(rid) >= 0;
+        }
         if(!okAdmin){
           setTimeout(function(){
             window.location.href = LOGIN_PAGE;
