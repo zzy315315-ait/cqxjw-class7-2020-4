@@ -207,7 +207,7 @@
         method: 'POST',
         headers: {
           'apikey': sb.key,
-          'Authorization': 'Bearer ' + (u.token || sb.key),
+          'Authorization': 'Bearer ' + sb.key,
           'Content-Type': 'application/json',
           'Prefer': 'return=minimal'
         },
